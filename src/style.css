@@ -278,3 +278,5 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--olive); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 }
+
+.delivery-map { height: 260px; width: 100%; border-radius: 12px; border: 1px solid #d4ddcb; margin: 12px 0; z-index: 0; }

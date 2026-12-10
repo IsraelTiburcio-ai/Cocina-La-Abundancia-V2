@@ -9,6 +9,8 @@ import '@fontsource/fraunces/500.css'
 import '@fontsource/fraunces/600.css'
 import '@fontsource/fraunces/500-italic.css'
 import {availability, categories, dishById, dishes, featuredIds, hours, mapUrl, money, normalized, original, whatsApp, type Category, type Dish} from './menu'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import './style.css'
 
 type Line = { id: string; dishId: string; qty: number; choices: string[]; extras: string[]; note: string }
@@ -150,6 +152,36 @@ function Configure({item, edit, close, save, inHours}: {item: Dish; edit?: Line;
   </Sheet>
 }
 
+function DeliveryMap({coordinates, onSelect}: {coordinates: string; onSelect: (lat: number, lng: number) => void}) {
+  const container = useRef<HTMLDivElement>(null)
+  const map = useRef<L.Map | null>(null)
+  const pin = useRef<L.CircleMarker | null>(null)
+  const select = useRef(onSelect)
+  select.current = onSelect
+  useEffect(() => {
+    if (!container.current) return
+    const instance = L.map(container.current, {scrollWheelZoom: false}).setView([business.lat, business.lng], 15)
+    map.current = instance
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(instance)
+    instance.on('click', event => select.current(event.latlng.lat, event.latlng.lng))
+    return () => {instance.remove(); map.current = null; pin.current = null}
+  }, [])
+  useEffect(() => {
+    if (!map.current) return
+    if (!coordinates) {pin.current?.remove(); pin.current = null; return}
+    const parts = coordinates.split(',').map(Number)
+    if (parts.length !== 2 || !parts.every(Number.isFinite)) return
+    const point: L.LatLngExpression = [parts[0], parts[1]]
+    if (pin.current) pin.current.setLatLng(point)
+    else pin.current = L.circleMarker(point, {radius: 9, color: '#fff', weight: 3, fillColor: '#526b39', fillOpacity: 1}).addTo(map.current)
+    map.current.setView(point, 16)
+  }, [coordinates])
+  return <div><p>Elige la ubicación de entrega tocando el mapa o usando tu ubicación.</p>
+    <div ref={container} className="delivery-map" aria-label="Mapa de ubicación de entrega"/>
+    <button type="button" className="text-button" onClick={() => {const center = map.current?.getCenter(); if (center) onSelect(center.lat, center.lng)}}>Usar el centro del mapa</button>
+  </div>
+}
+
 function App() {
   const [cart, setCart] = useState(readCart)
   const [now, setNow] = useState(() => new Date())
@@ -165,6 +197,8 @@ function App() {
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [reference, setReference] = useState('')
+  const [betweenStreets, setBetweenStreets] = useState('')
+  const [pickupTime, setPickupTime] = useState('')
   const [coordinates, setCoordinates] = useState('')
   const [geoStatus, setGeoStatus] = useState('')
   const [orderNote, setOrderNote] = useState('')
@@ -264,8 +298,10 @@ function App() {
       'Modalidad: ' + modes[mode].message,
       'Nombre: ' + name.trim(),
     ]
+    if (mode === 'pickup' && pickupTime) message.push('Hora estimada de recolección: ' + pickupTime)
     if (mode === 'delivery') {
       message.push('Dirección: ' + address.trim())
+      if (betweenStreets.trim()) message.push('Entre calles: ' + betweenStreets.trim())
       if (reference.trim()) message.push('Referencias: ' + reference.trim())
       if (coordinates) message.push('Ubicación: https://maps.google.com/?q=' + encodeURIComponent(coordinates))
     }
@@ -464,13 +500,17 @@ function App() {
           </fieldset>
           {outside && <p className="notice"><Clock3 size={17}/><span>Hay platillos fuera de horario. Su disponibilidad se confirma por WhatsApp.</span></p>}
           <label className="field">Nombre <input autoComplete="given-name" name="name" required pattern=".*\S.*" maxLength={70} value={name} onChange={event => setName(event.target.value)} placeholder="¿A nombre de quién?"/></label>
+          {mode === 'pickup' && <label className="field">Hora estimada para recoger <span className="optional">Opcional</span><input type="time" value={pickupTime} onChange={event => setPickupTime(event.target.value)}/></label>}
           {mode === 'delivery' && <>
             <label className="field">Dirección <input autoComplete="street-address" name="address" required pattern=".*\S.*" maxLength={180} value={address} onChange={event => setAddress(event.target.value)} placeholder="Calle, número y colonia"/></label>
+            <label className="field">Entre calles <span className="optional">Opcional</span><input maxLength={160} value={betweenStreets} onChange={event => setBetweenStreets(event.target.value)}/></label>
             <label className="field">Referencias <span className="optional">Opcional</span>
               <input name="reference" maxLength={160} value={reference} onChange={event => setReference(event.target.value)} placeholder="Ej. Portón negro, junto a la tienda"/></label>
             <div className="location-actions"><button type="button" className="secondary" onClick={locate} disabled={geoStatus === 'Buscando tu ubicación…'}><LocateFixed size={17}/> Usar mi ubicación</button>
               {coordinates && <button type="button" className="text-button" onClick={() => {setCoordinates(''); setGeoStatus('')}}>Quitar ubicación</button>}</div>
             <p className="location-status" role="status">{geoStatus}</p>
+            <DeliveryMap coordinates={coordinates} onSelect={(lat, lng) => {setCoordinates(lat.toFixed(5) + ', ' + lng.toFixed(5)); setGeoStatus('Ubicación seleccionada en el mapa.')}}/>
+            <p>El envío se estima a $10 por kilómetro en línea recta, redondeado hacia arriba. Se confirma por WhatsApp.</p>
           </>}
           <section className="checkout-summary" aria-label="Resumen del pedido">
             <h3>Resumen · {checkoutMode}</h3>
