@@ -1,6 +1,6 @@
 # Cocina La Abundancia V2
 
-Nueva interfaz para el menú y pedidos por WhatsApp. Es un proyecto independiente de la página actual; no está conectado al despliegue de producción.
+Nueva interfaz para el menú y pedidos por WhatsApp. Es un proyecto independiente de la página actual. GitHub Actions compila y publica la rama main en GitHub Pages.
 
 ## Desarrollo
 
